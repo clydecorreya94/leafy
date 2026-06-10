@@ -1,0 +1,1623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
+<meta name="theme-color" content="#2d6a4f"/>
+<meta name="mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="Leafy"/>
+<meta name="description" content="Indoor plant care assistant for Kerala beginners"/>
+<title>Leafy — Plant Care for Kerala</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=DM+Sans:wght@400;600&display=swap" rel="stylesheet"/>
+<script>
+// ── PWA Manifest (injected as blob — works in single-file apps) ──
+(function(){
+  try {
+    const m = {
+      name:"Leafy – Plant Care Kerala", short_name:"Leafy",
+      description:"Indoor plant care for Kerala beginners",
+      start_url:"./", display:"standalone",
+      background_color:"#fffef9", theme_color:"#2d6a4f",
+      orientation:"portrait-primary",
+      icons:[
+        {src:"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232d6a4f'/><text y='.9em' font-size='70' x='12'>🌿</text></svg>",sizes:"192x192",type:"image/svg+xml"},
+        {src:"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232d6a4f'/><text y='.9em' font-size='70' x='12'>🌿</text></svg>",sizes:"512x512",type:"image/svg+xml"}
+      ]
+    };
+    const blob = new Blob([JSON.stringify(m)],{type:'application/manifest+json'});
+    const l = document.createElement('link'); l.rel='manifest'; l.href=URL.createObjectURL(blob);
+    document.head.appendChild(l);
+  } catch(e) { /* sandboxed – skip */ }
+})();
+
+// ── Service Worker (offline cache + notification scheduler) ──
+(function(){
+  if (!('serviceWorker' in navigator)) return;
+  const SW = `
+const CACHE='leafy-v1', FCACHE='leafy-fonts-v1';
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(CACHE).then(c => c.add(self.location.href)).then(()=>self.skipWaiting()).catch(()=>self.skipWaiting()));
+});
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE&&k!==FCACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));
+});
+self.addEventListener('fetch', e => {
+  const u = e.request.url;
+  if (u.includes('fonts.g')) {
+    e.respondWith(caches.open(FCACHE).then(c=>c.match(e.request).then(r=>r||(fetch(e.request).then(res=>{c.put(e.request,res.clone());return res;})))));
+    return;
+  }
+  if (e.request.method!=='GET') return;
+  e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request).then(res=>{
+    if(res.ok){caches.open(CACHE).then(c=>c.put(e.request,res.clone()));}
+    return res;
+  }).catch(()=>r)));
+});
+self.addEventListener('message', e => {
+  if (!e.data || e.data.type !== 'SCHEDULE') return;
+  const {title, body, delay, tag} = e.data;
+  setTimeout(() => {
+    self.registration.showNotification(title, {
+      body, tag: tag||'leafy',
+      icon: "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232d6a4f'/><text y='.9em' font-size='70' x='12'>&#x1F33F;</text></svg>",
+      vibrate:[150,80,150], requireInteraction:false, renotify:false
+    });
+  }, delay);
+});
+`;
+  try {
+    const blob = new Blob([SW],{type:'application/javascript'});
+    navigator.serviceWorker.register(URL.createObjectURL(blob),{scope:'./'})
+      .then(r=>{ window._SW=r; })
+      .catch(()=>{});
+  } catch(e) {}
+})();
+</script>
+<style>
+  :root {
+    --green-deep: #1a3a2a;
+    --green-mid: #2d6a4f;
+    --green-soft: #52b788;
+    --green-light: #b7e4c7;
+    --green-pale: #d8f3dc;
+    --cream: #faf7f0;
+    --warm-white: #fffef9;
+    --brown-warm: #a07850;
+    --brown-light: #e8d5b0;
+    --text-dark: #1a2018;
+    --text-mid: #3d5a3e;
+    --text-muted: #7a9980;
+    --warn-yellow: #f4a261;
+    --warn-red: #e76f51;
+    --card-shadow: 0 4px 24px rgba(26,58,42,0.10);
+    --card-shadow-hover: 0 8px 32px rgba(26,58,42,0.18);
+    --radius: 20px;
+    --radius-sm: 12px;
+  }
+
+  /* ── Low-end Android: tap delay fix, no unnecessary repaints ── */
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--cream);
+    color: var(--text-dark);
+    min-height: 100vh;
+    overflow-x: hidden;
+    /* Eliminate 300ms tap delay on Android */
+    touch-action: manipulation;
+  }
+
+  /* App shell */
+  #app {
+    max-width: 430px;
+    margin: 0 auto;
+    min-height: 100vh;
+    background: var(--warm-white);
+    position: relative;
+    box-shadow: 0 0 60px rgba(0,0,0,0.12);
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Only opacity+transform — runs on compositor thread, never triggers layout */
+  .screen { display: none; flex-direction: column; min-height: 100vh; animation: fadeIn 0.22s ease; }
+  .screen.active { display: flex; }
+
+  /* Honour user preference AND help low-RAM devices */
+  @media (prefers-reduced-motion: reduce) {
+    *, .screen, .diagnosis-result { animation: none !important; transition: none !important; }
+  }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Nav bar */
+  .bottom-nav {
+    position: fixed;
+    bottom: 0; left: 50%;
+    transform: translateX(-50%);
+    width: 100%; max-width: 430px;
+    background: var(--warm-white);
+    border-top: 1.5px solid var(--green-pale);
+    display: flex;
+    z-index: 100;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .nav-btn {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 10px 4px 8px;
+    border: none; background: none; cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 10px; font-weight: 500;
+    color: var(--text-muted);
+    gap: 4px; transition: color 0.2s;
+  }
+  .nav-btn.active { color: var(--green-mid); }
+  .nav-btn svg { width: 22px; height: 22px; }
+  .nav-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--green-soft); opacity: 0; transition: opacity 0.2s; }
+  .nav-btn.active .nav-dot { opacity: 1; }
+
+  /* Scrollable content area — momentum scroll on iOS, containment for perf */
+  .scroll-content {
+    flex: 1; overflow-y: auto; padding-bottom: 90px;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+  }
+
+  /* layout+style containment — browser skips off-screen paint */
+  .plant-lib-card, .reminder-card, .problem-card, .symptom-card, .my-plant-card {
+    contain: layout style;
+  }
+
+  /* Headers */
+  .screen-header {
+    padding: 56px 24px 20px;
+    background: var(--warm-white);
+  }
+  .screen-header .label {
+    font-size: 11px; font-weight: 600; letter-spacing: 1.5px;
+    color: var(--green-soft); text-transform: uppercase; margin-bottom: 6px;
+  }
+  .screen-header h1 {
+    font-family: 'Fraunces', serif;
+    font-size: 28px; font-weight: 700; line-height: 1.2;
+    color: var(--green-deep);
+  }
+  .screen-header p { font-size: 14px; color: var(--text-muted); margin-top: 6px; line-height: 1.5; }
+
+  /* Cards */
+  .card {
+    background: var(--warm-white);
+    border-radius: var(--radius);
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+    transition: box-shadow 0.2s, transform 0.2s;
+  }
+  .card:active { transform: scale(0.98); }
+  .card:hover { box-shadow: var(--card-shadow-hover); }
+
+  /* Buttons */
+  .btn-primary {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%; padding: 16px 24px;
+    background: var(--green-mid);
+    color: white; border: none; border-radius: var(--radius-sm);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px; font-weight: 600;
+    cursor: pointer; transition: background 0.2s, transform 0.1s;
+  }
+  .btn-primary:active { transform: scale(0.97); background: var(--green-deep); }
+  .btn-secondary {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%; padding: 14px 24px;
+    background: var(--green-pale);
+    color: var(--green-mid); border: none; border-radius: var(--radius-sm);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px; font-weight: 600;
+    cursor: pointer; transition: background 0.2s;
+  }
+  .btn-back {
+    width: 40px; height: 40px; border-radius: 50%;
+    background: var(--green-pale); border: none;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; margin-bottom: 16px;
+  }
+
+  /* Chips */
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 4px 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 600;
+  }
+  .chip-easy { background: #d8f3dc; color: #2d6a4f; }
+  .chip-medium { background: #fff3cd; color: #856404; }
+  .chip-hard { background: #fde8e4; color: #c0392b; }
+
+  /* ===================== HOME SCREEN ===================== */
+  .home-hero {
+    background: linear-gradient(135deg, var(--green-deep) 0%, var(--green-mid) 100%);
+    padding: 56px 24px 32px;
+    position: relative; overflow: hidden;
+  }
+  .home-hero::before {
+    content: '🌿';
+    position: absolute; right: -10px; top: 20px;
+    font-size: 120px; opacity: 0.15;
+    transform: rotate(-15deg);
+  }
+  .home-hero .greeting { font-size: 13px; color: var(--green-light); margin-bottom: 6px; }
+  .home-hero h1 {
+    font-family: 'Fraunces', serif;
+    font-size: 30px; color: white; font-weight: 700; line-height: 1.2;
+    margin-bottom: 8px;
+  }
+  .home-hero p { font-size: 14px; color: rgba(255,255,255,0.7); line-height: 1.5; }
+
+  .mode-toggle-bar {
+    margin: 16px 24px 0;
+    display: flex; align-items: center;
+    background: var(--green-pale);
+    border-radius: 999px;
+    padding: 4px;
+    gap: 4px;
+  }
+  .mode-label { font-size: 12px; font-weight: 600; color: var(--text-mid); padding: 0 8px; flex: 1; }
+  .toggle-switch {
+    width: 44px; height: 24px;
+    background: #ccc; border-radius: 999px;
+    position: relative; cursor: pointer;
+    transition: background 0.3s; border: none;
+    flex-shrink: 0;
+  }
+  .toggle-switch.on { background: var(--green-mid); }
+  .toggle-switch::after {
+    content: ''; position: absolute;
+    top: 2px; left: 2px;
+    width: 20px; height: 20px;
+    background: white; border-radius: 50%;
+    transition: transform 0.3s;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+  }
+  .toggle-switch.on::after { transform: translateX(20px); }
+
+  .section-title {
+    font-size: 13px; font-weight: 600; color: var(--text-muted);
+    text-transform: uppercase; letter-spacing: 1px;
+    margin-bottom: 12px;
+  }
+
+  .my-plants-section { padding: 24px; }
+  .empty-plants {
+    background: var(--green-pale);
+    border-radius: var(--radius);
+    padding: 24px;
+    text-align: center;
+  }
+  .empty-plants .emoji { font-size: 40px; margin-bottom: 10px; }
+  .empty-plants p { font-size: 14px; color: var(--text-mid); line-height: 1.5; margin-bottom: 16px; }
+
+  .my-plant-card {
+    display: flex; align-items: center; gap: 14px;
+    background: white;
+    border-radius: var(--radius-sm);
+    padding: 14px;
+    margin-bottom: 10px;
+    box-shadow: var(--card-shadow);
+    cursor: pointer;
+  }
+  .plant-card-emoji { font-size: 36px; width: 52px; height: 52px; display: flex; align-items: center; justify-content: center; background: var(--green-pale); border-radius: 14px; flex-shrink: 0; }
+  .plant-card-info { flex: 1; }
+  .plant-card-info h3 { font-size: 15px; font-weight: 600; color: var(--text-dark); }
+  .plant-card-info p { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .reminder-badge {
+    background: var(--warn-yellow);
+    color: white; border-radius: 999px;
+    font-size: 11px; font-weight: 700;
+    padding: 3px 9px;
+    white-space: nowrap;
+  }
+  .reminder-badge.done { background: var(--green-soft); }
+
+  .quick-tips { padding: 0 24px 24px; }
+  .tip-card {
+    background: linear-gradient(120deg, var(--green-pale), white);
+    border-radius: var(--radius);
+    padding: 18px;
+    display: flex; align-items: flex-start; gap: 14px;
+    margin-bottom: 10px;
+    border: 1.5px solid var(--green-light);
+  }
+  .tip-icon { font-size: 28px; flex-shrink: 0; }
+  .tip-text h4 { font-size: 14px; font-weight: 600; color: var(--green-deep); margin-bottom: 3px; }
+  .tip-text p { font-size: 13px; color: var(--text-mid); line-height: 1.5; }
+
+  /* ===================== LIBRARY SCREEN ===================== */
+  .search-bar-wrap { padding: 0 24px 16px; }
+  .search-bar {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--green-pale);
+    border-radius: 14px; padding: 12px 16px;
+  }
+  .search-bar input {
+    flex: 1; border: none; background: none;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px; color: var(--text-dark); outline: none;
+  }
+  .search-bar input::placeholder { color: var(--text-muted); }
+
+  .filter-chips { display: flex; gap: 8px; padding: 0 24px 16px; overflow-x: auto; }
+  .filter-chips::-webkit-scrollbar { display: none; }
+  .filter-chip {
+    padding: 6px 14px; border-radius: 999px;
+    font-size: 12px; font-weight: 600;
+    border: 1.5px solid var(--green-light);
+    background: white; color: var(--text-mid);
+    cursor: pointer; white-space: nowrap;
+    transition: all 0.2s;
+  }
+  .filter-chip.active { background: var(--green-mid); color: white; border-color: var(--green-mid); }
+
+  .plant-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 24px; }
+  .plant-lib-card {
+    background: white; border-radius: var(--radius);
+    box-shadow: var(--card-shadow); overflow: hidden;
+    cursor: pointer; transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .plant-lib-card:active { transform: scale(0.96); }
+  .plant-lib-card-img {
+    height: 110px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 60px;
+    background: var(--green-pale);
+  }
+  .plant-lib-card-body { padding: 12px; }
+  .plant-lib-card-body h3 { font-size: 13px; font-weight: 600; color: var(--text-dark); margin-bottom: 6px; }
+  .plant-mini-stats { display: flex; flex-direction: column; gap: 4px; }
+  .plant-mini-stat { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-muted); }
+
+  /* ===================== DETAIL SCREEN ===================== */
+  .detail-hero {
+    height: 220px;
+    background: var(--green-pale);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 100px; position: relative;
+  }
+  .detail-back {
+    position: absolute; top: 56px; left: 20px;
+    width: 40px; height: 40px; border-radius: 50%;
+    background: rgba(255,255,255,0.9);
+    border: none; font-size: 18px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  }
+  .detail-body { padding: 24px; }
+  .detail-name { font-family: 'Fraunces', serif; font-size: 28px; font-weight: 700; color: var(--green-deep); }
+  .detail-sci { font-size: 13px; color: var(--text-muted); font-style: italic; margin-top: 2px; margin-bottom: 12px; }
+  .detail-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+
+  .care-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+  .care-item {
+    background: var(--green-pale);
+    border-radius: var(--radius-sm);
+    padding: 14px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .care-item-icon { font-size: 22px; }
+  .care-item-label { font-size: 10px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .care-item-value { font-size: 13px; font-weight: 600; color: var(--text-dark); line-height: 1.3; }
+
+  .section-block { margin-bottom: 20px; }
+  .section-block h3 {
+    font-family: 'Fraunces', serif;
+    font-size: 18px; color: var(--green-deep); margin-bottom: 12px;
+  }
+  .step-item {
+    display: flex; gap: 12px; align-items: flex-start;
+    padding: 12px 0; border-bottom: 1px solid var(--green-pale);
+  }
+  .step-item:last-child { border-bottom: none; }
+  .step-icon { font-size: 20px; flex-shrink: 0; width: 36px; height: 36px; background: var(--green-pale); border-radius: 10px; display: flex; align-items: center; justify-content: center; }
+  .step-text p { font-size: 14px; color: var(--text-mid); line-height: 1.5; }
+  .step-text strong { color: var(--text-dark); }
+
+  .problem-card {
+    background: #fff8f0;
+    border-left: 3px solid var(--warn-yellow);
+    border-radius: var(--radius-sm);
+    padding: 14px; margin-bottom: 10px;
+  }
+  .problem-card h4 { font-size: 14px; font-weight: 600; color: #c0392b; margin-bottom: 4px; }
+  .problem-card .cause { font-size: 12px; color: var(--text-muted); margin-bottom: 6px; }
+  .problem-card .fix { font-size: 13px; color: var(--text-mid); }
+
+  /* ===================== MY PLANTS (ADD) SCREEN ===================== */
+  .add-select-list { padding: 0 24px; }
+  .add-plant-item {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px; background: white;
+    border-radius: var(--radius-sm); margin-bottom: 10px;
+    box-shadow: var(--card-shadow); cursor: pointer;
+    border: 2px solid transparent; transition: border-color 0.2s;
+  }
+  .add-plant-item.selected { border-color: var(--green-mid); background: var(--green-pale); }
+  .add-plant-item .emoji { font-size: 30px; width: 44px; height: 44px; background: var(--green-pale); border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .add-plant-item.selected .emoji { background: white; }
+  .add-plant-item h3 { font-size: 15px; font-weight: 600; color: var(--text-dark); }
+  .add-plant-item p { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .add-bottom { padding: 16px 24px; position: sticky; bottom: 70px; background: var(--warm-white); border-top: 1px solid var(--green-pale); }
+
+  /* ===================== TROUBLESHOOT SCREEN ===================== */
+  .trouble-intro { padding: 0 24px 20px; }
+  .symptom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 24px; }
+  .symptom-card {
+    background: white; border-radius: var(--radius);
+    box-shadow: var(--card-shadow); padding: 16px 14px;
+    text-align: center; cursor: pointer;
+    border: 2px solid transparent; transition: all 0.2s;
+  }
+  .symptom-card:active { transform: scale(0.96); }
+  .symptom-card.selected { border-color: var(--green-mid); background: var(--green-pale); }
+  .symptom-card .s-emoji { font-size: 36px; margin-bottom: 8px; }
+  .symptom-card h3 { font-size: 13px; font-weight: 600; color: var(--text-dark); margin-bottom: 4px; }
+  .symptom-card p { font-size: 11px; color: var(--text-muted); }
+
+  .diagnosis-result {
+    margin: 20px 24px;
+    background: white; border-radius: var(--radius);
+    box-shadow: var(--card-shadow); overflow: hidden;
+    animation: slideUp 0.3s ease;
+  }
+  .diagnosis-header {
+    background: linear-gradient(120deg, var(--green-mid), var(--green-soft));
+    padding: 20px; color: white;
+  }
+  .diagnosis-header h3 { font-family: 'Fraunces', serif; font-size: 20px; margin-bottom: 4px; }
+  .diagnosis-header p { font-size: 13px; opacity: 0.85; }
+  .diagnosis-body { padding: 20px; }
+  .diag-step {
+    display: flex; gap: 12px; align-items: flex-start;
+    margin-bottom: 14px;
+  }
+  .diag-num {
+    width: 26px; height: 26px; border-radius: 50%;
+    background: var(--green-mid); color: white;
+    font-size: 12px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .diag-text { font-size: 14px; color: var(--text-mid); line-height: 1.5; padding-top: 2px; }
+
+  /* ===================== REMINDERS ===================== */
+  .reminders-list { padding: 0 24px; }
+  .reminder-card {
+    background: white; border-radius: var(--radius);
+    box-shadow: var(--card-shadow); padding: 16px 18px;
+    display: flex; gap: 14px; align-items: flex-start;
+    margin-bottom: 12px;
+  }
+  .reminder-icon { font-size: 28px; flex-shrink: 0; }
+  .reminder-info { flex: 1; }
+  .reminder-info h3 { font-size: 15px; font-weight: 600; color: var(--text-dark); }
+  .reminder-info p { font-size: 13px; color: var(--text-muted); margin-top: 2px; }
+  .reminder-time { font-size: 11px; font-weight: 600; color: var(--green-soft); margin-top: 4px; background: var(--green-pale); padding: 2px 8px; border-radius: 999px; display: inline-block; }
+  .reminder-done-btn {
+    width: 36px; height: 36px; border-radius: 50%;
+    border: 2px solid var(--green-light); background: white;
+    cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: all 0.2s;
+  }
+  .reminder-done-btn.done { background: var(--green-soft); border-color: var(--green-soft); color: white; }
+
+  .camera-placeholder {
+    margin: 0 24px 24px;
+    background: var(--green-deep);
+    border-radius: var(--radius);
+    padding: 28px 24px;
+    text-align: center; color: white;
+    position: relative; overflow: hidden;
+  }
+  .camera-placeholder::before {
+    content: ''; position: absolute; top: -30px; right: -30px;
+    width: 100px; height: 100px; border-radius: 50%;
+    background: rgba(82,183,136,0.2);
+  }
+  .camera-placeholder .cam-icon { font-size: 40px; margin-bottom: 10px; }
+  .camera-placeholder h3 { font-family: 'Fraunces', serif; font-size: 18px; margin-bottom: 6px; }
+  .camera-placeholder p { font-size: 13px; opacity: 0.75; margin-bottom: 16px; line-height: 1.5; }
+  .btn-camera {
+    background: var(--green-soft); color: white;
+    border: none; border-radius: 10px;
+    padding: 12px 24px; font-size: 14px; font-weight: 600;
+    font-family: 'DM Sans', sans-serif; cursor: pointer;
+    opacity: 0.7;
+  }
+  .coming-soon-tag {
+    display: inline-block; font-size: 10px; font-weight: 700;
+    background: var(--warn-yellow); color: white;
+    padding: 2px 8px; border-radius: 999px;
+    text-transform: uppercase; letter-spacing: 0.5px;
+    margin-bottom: 8px;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 90px; left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: var(--green-deep); color: white;
+    padding: 12px 24px; border-radius: 999px;
+    font-size: 14px; font-weight: 500;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.25);
+    opacity: 0; transition: all 0.3s; pointer-events: none;
+    white-space: nowrap; z-index: 200;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Water level indicator */
+  .water-dots { display: flex; gap: 3px; }
+  .water-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green-light); }
+  .water-dot.fill { background: var(--green-mid); }
+
+  /* Light bar */
+  .light-bar { display: flex; gap: 3px; }
+  .light-seg { width: 16px; height: 6px; border-radius: 3px; background: var(--green-light); }
+  .light-seg.fill { background: var(--warn-yellow); }
+
+  /* Beginner mode styling */
+  body.beginner .sci-name, body.beginner .detail-sci { display: none; }
+  body.beginner .advanced-info { display: none; }
+
+  .kerala-tip {
+    background: linear-gradient(120deg, #fff8e7, #fffef0);
+    border: 1.5px solid var(--brown-light);
+    border-radius: var(--radius-sm);
+    padding: 14px; margin-bottom: 14px;
+    display: flex; gap: 10px;
+  }
+  .kerala-tip p { font-size: 13px; color: var(--brown-warm); line-height: 1.5; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- HOME SCREEN -->
+  <div id="screen-home" class="screen active">
+    <div class="home-hero">
+      <div class="greeting">🌿 Good day, Plant Parent!</div>
+      <h1>Your plants need<br/>a little love today</h1>
+      <p>Kerala's humidity is perfect for your indoor garden.</p>
+    </div>
+    <div class="mode-toggle-bar">
+      <span class="mode-label">🧠 Beginner Mode</span>
+      <button class="toggle-switch on" id="beginnerToggle" onclick="toggleBeginner()"></button>
+    </div>
+    <div class="scroll-content">
+      <div class="my-plants-section">
+        <div class="section-title">My Plants</div>
+        <div id="home-plants-list">
+          <div class="empty-plants" id="empty-state">
+            <div class="emoji">🪴</div>
+            <p>You haven't added any plants yet.<br/>Let's get your first one!</p>
+            <button class="btn-primary" onclick="navigate('add')" style="width:auto;padding:12px 24px;">+ Add My First Plant</button>
+          </div>
+        </div>
+      </div>
+      <div class="quick-tips">
+        <div class="section-title">Kerala Plant Tips</div>
+        <div class="tip-card">
+          <div class="tip-icon">💧</div>
+          <div class="tip-text">
+            <h4>Humidity is your friend</h4>
+            <p>Kerala's air is naturally humid — great for ferns, calathea, and peace lilies. They'll love it here!</p>
+          </div>
+        </div>
+        <div class="tip-card">
+          <div class="tip-icon">☀️</div>
+          <div class="tip-text">
+            <h4>Bright doesn't mean direct</h4>
+            <p>"Near window" = close to window but not in the direct sun beam. Afternoon sun can scorch leaves.</p>
+          </div>
+        </div>
+        <div class="tip-card">
+          <div class="tip-icon">🪣</div>
+          <div class="tip-text">
+            <h4>The #1 mistake: overwatering</h4>
+            <p>Stick your finger 1 inch into soil. If damp, wait. If dry, water. Simple as that.</p>
+          </div>
+        </div>
+        <div class="camera-placeholder">
+          <div class="coming-soon-tag">Coming Soon</div>
+          <div class="cam-icon">📷</div>
+          <h3>Scan to Identify Plant</h3>
+          <p>Point your camera at any leaf and we'll tell you what plant it is and how to care for it.</p>
+          <button class="btn-camera" disabled>Feature in Development</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIBRARY SCREEN -->
+  <div id="screen-library" class="screen">
+    <div class="screen-header">
+      <div class="label">Browse</div>
+      <h1>Plant Library</h1>
+      <p>All plants work well in Kerala's tropical climate</p>
+    </div>
+    <div class="search-bar-wrap">
+      <div class="search-bar">
+        <span>🔍</span>
+        <input type="text" placeholder="Search plants..." id="searchInput" oninput="debouncedFilter()"/>
+      </div>
+    </div>
+    <div class="filter-chips" id="filterChips">
+      <button class="filter-chip active" onclick="setFilter('all',this)">All</button>
+      <button class="filter-chip" onclick="setFilter('easy',this)">Easy 🌱</button>
+      <button class="filter-chip" onclick="setFilter('medium',this)">Medium 🌿</button>
+      <button class="filter-chip" onclick="setFilter('hard',this)">Needs Care 🌺</button>
+    </div>
+    <div class="scroll-content">
+      <div class="plant-grid" id="plantGrid"></div>
+    </div>
+  </div>
+
+  <!-- PLANT DETAIL SCREEN -->
+  <div id="screen-detail" class="screen">
+    <div class="scroll-content" id="detailContent"></div>
+  </div>
+
+  <!-- ADD PLANT SCREEN -->
+  <div id="screen-add" class="screen">
+    <div class="screen-header">
+      <div class="label">Add Plant</div>
+      <h1>Which plant<br/>are you growing?</h1>
+      <p>We'll build a personalised care plan for you.</p>
+    </div>
+    <div class="scroll-content">
+      <div class="add-select-list" id="addPlantList"></div>
+    </div>
+    <div class="add-bottom">
+      <button class="btn-primary" onclick="addSelectedPlant()" id="addBtn" disabled style="opacity:0.5">
+        ✅ Add to My Garden
+      </button>
+    </div>
+  </div>
+
+  <!-- TROUBLE SCREEN -->
+  <div id="screen-trouble" class="screen">
+    <div class="screen-header">
+      <div class="label">Troubleshoot</div>
+      <h1>What's wrong<br/>with your plant?</h1>
+      <p>Tap what you see and we'll tell you what to do</p>
+    </div>
+    <div class="scroll-content">
+      <div class="symptom-grid" id="symptomGrid"></div>
+      <div id="diagnosisResult"></div>
+    </div>
+  </div>
+
+  <!-- REMINDERS SCREEN -->
+  <div id="screen-reminders" class="screen">
+    <div class="screen-header">
+      <div class="label">Today's Tasks</div>
+      <h1>Plant Reminders</h1>
+      <p>Stay on top of care — tick when done!</p>
+      <button class="btn-primary" onclick="Notif.scheduleAll()" style="margin-top:14px;font-size:13px;padding:12px">
+        🔔 Enable Watering Notifications
+      </button>
+    </div>
+    <div class="scroll-content">
+      <div class="reminders-list" id="remindersList"></div>
+    </div>
+  </div>
+
+  <!-- BOTTOM NAV -->
+  <nav class="bottom-nav">
+    <button class="nav-btn active" id="nav-home" onclick="navigate('home')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      Home<div class="nav-dot"></div>
+    </button>
+    <button class="nav-btn" id="nav-library" onclick="navigate('library')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+      Browse<div class="nav-dot"></div>
+    </button>
+    <button class="nav-btn" id="nav-add" onclick="navigate('add')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+      Add<div class="nav-dot"></div>
+    </button>
+    <button class="nav-btn" id="nav-trouble" onclick="navigate('trouble')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      Help<div class="nav-dot"></div>
+    </button>
+    <button class="nav-btn" id="nav-reminders" onclick="navigate('reminders')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+      Reminders<div class="nav-dot"></div>
+    </button>
+  </nav>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ===================== DATA =====================
+const PLANTS = [
+  {
+    id: 1, name: "Money Plant", emoji: "🪴",
+    scientificName: "Epipremnum aureum",
+    difficulty: "easy",
+    light: "low", lightLabel: "Low light OK",
+    water: 3, waterLabel: "Every 3 days",
+    humidity: "Any",
+    placement: "Keep anywhere indoors — near a window or even in a corner. It's very forgiving!",
+    soilTip: "Use normal garden soil mixed with sand. Or any potting mix from the shop.",
+    keralaNote: "Perfect for Kerala — loves the humidity here!",
+    steps: [
+      { icon: "📍", text: "<strong>Where to keep:</strong> Any room, doesn't need much sunlight. A corner or shelf works great." },
+      { icon: "💧", text: "<strong>When to water:</strong> Every 3 days. Stick your finger in soil — if dry, water. If damp, wait." },
+      { icon: "🌱", text: "<strong>Soil tip:</strong> Normal potting soil works fine. Make sure the pot has holes at the bottom." },
+      { icon: "✂️", text: "<strong>Trimming:</strong> If vines get too long, just snip them — it won't hurt the plant!" },
+    ],
+    problems: [
+      { symptom: "Yellow leaves", cause: "You're watering too much", fix: "Stop watering for 5–7 days. Let the soil dry out. Then water less often." },
+      { symptom: "Drooping / wilting", cause: "Too little water or root rot", fix: "Water deeply. If it doesn't perk up, check the roots — remove black/mushy ones and repot." },
+      { symptom: "Brown tips", cause: "Air too dry or too much fertilizer", fix: "Mist the leaves with water. Stop any fertilizer for a month." },
+    ]
+  },
+  {
+    id: 2, name: "Snake Plant", emoji: "🌵",
+    scientificName: "Sansevieria trifasciata",
+    difficulty: "easy",
+    light: "low", lightLabel: "Almost no light needed",
+    water: 14, waterLabel: "Every 2 weeks",
+    humidity: "Any",
+    placement: "A bedroom or bathroom corner. Can survive with almost no light.",
+    soilTip: "Sandy soil or cactus mix. Any soil that dries quickly.",
+    keralaNote: "Great for air-conditioned rooms — purifies air and needs almost no care.",
+    steps: [
+      { icon: "📍", text: "<strong>Where to keep:</strong> Bedroom, bathroom, office — literally anywhere with some light." },
+      { icon: "💧", text: "<strong>When to water:</strong> Only every 2 weeks! Less is more for this plant. Overwatering will kill it." },
+      { icon: "🌱", text: "<strong>Soil tip:</strong> Sandy, fast-draining soil. Don't use thick black soil alone." },
+      { icon: "🚫", text: "<strong>Warning:</strong> Never let water sit in the pot. Always empty the drainage plate." },
+    ],
+    problems: [
+      { symptom: "Yellow mushy leaves", cause: "Root rot from overwatering", fix: "Remove from pot. Cut off black/soft roots. Repot in fresh dry soil. Wait 2 weeks before watering." },
+      { symptom: "Brown tips", cause: "Minerals in tap water", fix: "Use filtered water or rainwater. Or leave tap water in a container overnight before using." },
+    ]
+  },
+  {
+    id: 3, name: "Peace Lily", emoji: "🌸",
+    scientificName: "Spathiphyllum spp.",
+    difficulty: "medium",
+    light: "low", lightLabel: "Low light OK",
+    water: 5, waterLabel: "Twice a week",
+    humidity: "High — loves Kerala!",
+    placement: "Near a north or east-facing window. Away from AC vents.",
+    soilTip: "Rich dark potting mix. Add some compost if you can.",
+    keralaNote: "Thrives in Kerala's natural humidity. Avoid direct AC airflow.",
+    steps: [
+      { icon: "📍", text: "<strong>Where to keep:</strong> Near a window with soft light. Not in direct afternoon sun." },
+      { icon: "💧", text: "<strong>When to water:</strong> Keep soil damp always. Water when the top feels slightly dry — about twice a week." },
+      { icon: "🌺", text: "<strong>Blooming tip:</strong> White flowers = healthy plant! Give a little liquid fertilizer once a month." },
+      { icon: "🧹", text: "<strong>Clean leaves:</strong> Wipe leaves with a wet cloth every 2 weeks to remove dust." },
+    ],
+    problems: [
+      { symptom: "Yellow leaves", cause: "Natural aging or overwatering", fix: "Trim old yellow leaves. Reduce watering slightly. Check drainage." },
+      { symptom: "Drooping", cause: "Needs water urgently", fix: "Water deeply right now. It should perk back up within an hour." },
+      { symptom: "Brown leaf edges", cause: "Minerals in tap water", fix: "Switch to filtered water or rainwater. Flush soil with lots of water monthly." },
+    ]
+  },
+  {
+    id: 4, name: "Areca Palm", emoji: "🌴",
+    scientificName: "Dypsis lutescens",
+    difficulty: "medium",
+    light: "high", lightLabel: "Bright spot needed",
+    water: 2, waterLabel: "Every 2 days",
+    humidity: "High — perfect for Kerala!",
+    placement: "Bright living room. Near a large window with filtered sunlight.",
+    soilTip: "Rich loam soil. Large pot with good drainage — at least 12 inches wide.",
+    keralaNote: "A natural air humidifier! Adds tropical vibe to any Kerala home.",
+    steps: [
+      { icon: "📍", text: "<strong>Where to keep:</strong> Bright living room or balcony with shade. Needs lots of indirect sunlight." },
+      { icon: "💧", text: "<strong>When to water:</strong> Every 2 days. Check if top 2 inches of soil feel dry before watering." },
+      { icon: "🪣", text: "<strong>Pot size:</strong> Use a big pot — at least 12 inches. It grows fast!" },
+      { icon: "💦", text: "<strong>Misting:</strong> Spray leaves with water twice a week. It loves moisture!" },
+    ],
+    problems: [
+      { symptom: "Yellow fronds", cause: "Overwatering or too little light", fix: "Move to brighter spot. Wait until soil is slightly dry before next watering." },
+      { symptom: "Brown leaf tips", cause: "Low humidity or fluoride in water", fix: "Mist daily with water. Use filtered water if possible." },
+    ]
+  },
+  {
+    id: 5, name: "ZZ Plant", emoji: "🌿",
+    scientificName: "Zamioculcas zamiifolia",
+    difficulty: "easy",
+    light: "low", lightLabel: "Survives dark corners",
+    water: 21, waterLabel: "Once every 3 weeks",
+    humidity: "Any",
+    placement: "Any room — even a dark hallway or office without windows.",
+    soilTip: "Succulent/cactus mix. Fast-draining soil only.",
+    keralaNote: "Virtually indestructible. Perfect beginner plant for Kerala homes.",
+    steps: [
+      { icon: "📍", text: "<strong>Where to keep:</strong> Anywhere! Even dark rooms. It's one of the easiest plants alive." },
+      { icon: "💧", text: "<strong>When to water:</strong> Only once every 3 weeks. Seriously — less is more!" },
+      { icon: "🌱", text: "<strong>Soil tip:</strong> Sandy or succulent mix. Good drainage is everything." },
+      { icon: "🛑", text: "<strong>Don't:</strong> Never leave it in a plate of water. Root rot will kill it quickly." },
+    ],
+    problems: [
+      { symptom: "Yellow or soft leaves", cause: "Overwatered", fix: "Stop watering. Repot in dry soil. Let it recover for 3–4 weeks before watering again." },
+    ]
+  },
+  {
+    id: 6, name: "Aloe Vera", emoji: "🌵",
+    scientificName: "Aloe barbadensis",
+    difficulty: "easy",
+    light: "high", lightLabel: "Needs 6+ hrs of sun",
+    water: 14, waterLabel: "Every 2 weeks",
+    humidity: "Low — needs dry air",
+    placement: "Window sill or balcony with direct sunlight. Loves full sun!",
+    soilTip: "Cactus mix with sand/perlite. Or make your own: normal soil + equal sand.",
+    keralaNote: "Keep away from rain — overwatering in Kerala's rainy season is common.",
+    steps: [
+      { icon: "📍", text: "<strong>Where to keep:</strong> Your sunniest window or outdoor balcony with direct sunlight." },
+      { icon: "💧", text: "<strong>When to water:</strong> Only every 2 weeks. Soil must be completely dry before watering." },
+      { icon: "🌱", text: "<strong>Soil tip:</strong> Sandy, gritty soil. Never use thick dark soil — it holds too much water." },
+      { icon: "💊", text: "<strong>Bonus:</strong> Break a leaf and use the clear gel inside for skin or minor burns!" },
+    ],
+    problems: [
+      { symptom: "Mushy/brown base", cause: "Root rot from overwatering", fix: "Remove from pot. Cut off all soft/dark roots. Let dry for 2 days. Repot in dry sandy soil." },
+      { symptom: "Thin/wrinkled leaves", cause: "Underwatered", fix: "Water deeply and place in direct sunlight. Should plump back up within a week." },
+    ]
+  },
+  {
+    id: 7, name: "Boston Fern", emoji: "🌿",
+    scientificName: "Nephrolepis exaltata",
+    difficulty: "medium",
+    light: "low", lightLabel: "Bright filtered light",
+    water: 1, waterLabel: "Daily misting + water",
+    humidity: "Very high — Kerala is ideal!",
+    placement: "Bathroom or shaded balcony. Anywhere humid and bright but not sunny.",
+    soilTip: "Rich, loamy soil with lots of compost. Never let it dry out.",
+    keralaNote: "Kerala's natural humidity is paradise for this fern. No misting needed in monsoon!",
+    steps: [
+      { icon: "📍", text: "<strong>Where to keep:</strong> Bathroom, shaded balcony, or near a window that doesn't get direct sun." },
+      { icon: "💧", text: "<strong>When to water:</strong> Keep soil always moist. Water daily or every other day. Spray leaves with water too." },
+      { icon: "🌱", text: "<strong>Soil tip:</strong> Add compost to potting mix. Rich, moist soil is key." },
+      { icon: "💨", text: "<strong>Air:</strong> Good airflow but not cold AC air. Open windows are fine." },
+    ],
+    problems: [
+      { symptom: "Brown fronds", cause: "Air too dry or underwatered", fix: "Mist leaves daily. Water more often. Move away from AC or fan." },
+      { symptom: "Yellowing fronds", cause: "Overwatering or poor drainage", fix: "Check if roots are soggy. Repot in fresh soil with better drainage." },
+    ]
+  },
+  {
+    id: 8, name: "Calathea", emoji: "🌺",
+    scientificName: "Calathea spp.",
+    difficulty: "medium",
+    light: "low", lightLabel: "No direct sun",
+    water: 3, waterLabel: "Every 3 days",
+    humidity: "Very high",
+    placement: "Shaded corner or bathroom. Absolutely NO direct sunlight.",
+    soilTip: "Light, acidic mix — add coco peat and perlite. Good drainage needed.",
+    keralaNote: "Use rainwater or filtered water — tap water minerals cause brown edges.",
+    steps: [
+      { icon: "📍", text: "<strong>Where to keep:</strong> Away from direct sun. A shaded corner, bookshelf, or bathroom." },
+      { icon: "💧", text: "<strong>When to water:</strong> Every 3 days, keeping soil evenly moist but not soggy." },
+      { icon: "🌧️", text: "<strong>Water type:</strong> Use rainwater or filtered water. Kerala tap water can cause brown spots on leaves." },
+      { icon: "💦", text: "<strong>Misting:</strong> Spray leaves daily. It loves high humidity!" },
+    ],
+    problems: [
+      { symptom: "Leaves curling", cause: "Too dry or too hot", fix: "Move to cooler spot. Water more. Mist leaves daily." },
+      { symptom: "Brown leaf edges", cause: "Tap water minerals or fertilizer", fix: "Switch to filtered/rain water. Flush soil by watering heavily until it drains out." },
+    ]
+  },
+  {
+    id: 9, name: "Rubber Plant", emoji: "🍃",
+    scientificName: "Ficus elastica",
+    difficulty: "easy",
+    light: "medium", lightLabel: "Bright indirect light",
+    water: 5, waterLabel: "Every 5 days",
+    humidity: "Medium",
+    placement: "Living room corner with bright natural light. Away from cold AC.",
+    soilTip: "Rich indoor potting mix. Make sure pot has drainage holes.",
+    keralaNote: "Great for Kerala living rooms — grows tall and looks stunning!",
+    steps: [
+      { icon: "📍", text: "<strong>Where to keep:</strong> A bright corner — near a window but not in direct sun." },
+      { icon: "💧", text: "<strong>When to water:</strong> Every 5 days. Let top 1–2 inches of soil dry before watering." },
+      { icon: "🧹", text: "<strong>Clean leaves:</strong> Wipe big leaves with a damp cloth monthly. Dust blocks light." },
+      { icon: "📦", text: "<strong>Repotting:</strong> When roots come out of drainage holes, move to a bigger pot." },
+    ],
+    problems: [
+      { symptom: "Drooping leaves", cause: "Stress or watering problem", fix: "Check soil — water if dry, stop if soggy. Give it 2 days to recover." },
+      { symptom: "Brown spots on leaves", cause: "Overwatering", fix: "Let soil dry out completely. Remove damaged leaves." },
+    ]
+  },
+  {
+    id: 10, name: "Spider Plant", emoji: "🌾",
+    scientificName: "Chlorophytum comosum",
+    difficulty: "easy",
+    light: "low", lightLabel: "Low to medium light",
+    water: 7, waterLabel: "Once a week",
+    humidity: "Medium",
+    placement: "Hanging basket near a window. Looks beautiful trailing down!",
+    soilTip: "Well-draining potting soil. Add some perlite or sand.",
+    keralaNote: "Perfect for hanging pots on Kerala verandahs. Very low maintenance!",
+    steps: [
+      { icon: "📍", text: "<strong>Where to keep:</strong> Hang near a window or on a verandah with indirect light." },
+      { icon: "💧", text: "<strong>When to water:</strong> Once a week. Check if top soil is dry before watering." },
+      { icon: "🌱", text: "<strong>Babies:</strong> It produces baby plants on long stalks — you can pot them to grow new plants for free!" },
+      { icon: "✂️", text: "<strong>Trimming:</strong> Brown tips? Just snip them with scissors — totally normal." },
+    ],
+    problems: [
+      { symptom: "Brown leaf tips", cause: "Low humidity or tap water minerals", fix: "Trim brown parts with scissors. Use filtered water and mist occasionally." },
+    ]
+  },
+  {
+    id: 11, name: "Jade Plant", emoji: "🪨",
+    scientificName: "Crassula ovata",
+    difficulty: "easy",
+    light: "high", lightLabel: "6+ hours of sunlight",
+    water: 21, waterLabel: "Every 2–3 weeks",
+    humidity: "Low",
+    placement: "Your sunniest window sill or outdoor space with good light.",
+    soilTip: "Gritty succulent mix. Equal parts normal soil + coarse sand.",
+    keralaNote: "Keep sheltered from heavy rain. Overwatering in monsoon is the biggest risk.",
+    steps: [
+      { icon: "📍", text: "<strong>Where to keep:</strong> Sunniest spot in your home — window sill, balcony, or terrace." },
+      { icon: "💧", text: "<strong>When to water:</strong> Every 2–3 weeks. Soil must be bone dry. Never water wet soil." },
+      { icon: "🌱", text: "<strong>Soil tip:</strong> Mix regular soil with equal parts sand. Very important for drainage." },
+      { icon: "🌧️", text: "<strong>Monsoon tip:</strong> Move indoors or under shelter during heavy Kerala rains." },
+    ],
+    problems: [
+      { symptom: "Wrinkled, shriveled leaves", cause: "Underwatered", fix: "Water deeply. Leaves should plump back up in 1–2 days." },
+      { symptom: "Leggy/tall and thin", cause: "Too little light", fix: "Move to sunnier spot. More light = bushier, healthier growth." },
+      { symptom: "Yellow leaves + soft stem", cause: "Root rot", fix: "Stop watering immediately. Repot in dry sandy soil after trimming bad roots." },
+    ]
+  },
+  {
+    id: 12, name: "Elephant Ear", emoji: "🌿",
+    scientificName: "Alocasia / Colocasia spp.",
+    difficulty: "medium",
+    light: "high", lightLabel: "Bright indirect light",
+    water: 1, waterLabel: "Daily watering",
+    humidity: "Very high",
+    placement: "Outdoor garden area or bright shaded balcony. Needs space — leaves grow big!",
+    soilTip: "Rich soil with lots of compost or coco peat. Keep always moist.",
+    keralaNote: "A true Kerala native! Grows best outdoors or in a bright spot.",
+    steps: [
+      { icon: "📍", text: "<strong>Where to keep:</strong> Bright but shaded spot — outdoor garden, large balcony, or near big window." },
+      { icon: "💧", text: "<strong>When to water:</strong> Daily! It loves water. Never let soil dry out." },
+      { icon: "🌱", text: "<strong>Feeding:</strong> Add compost monthly. It's a hungry plant — needs regular feeding to grow big." },
+      { icon: "🌡️", text: "<strong>Temperature:</strong> Never let it get cold (below 15°C). Kerala climate is perfect!" },
+    ],
+    problems: [
+      { symptom: "Wilting suddenly", cause: "Underwatered", fix: "Water immediately and deeply. Should recover within hours." },
+      { symptom: "Mushy base / stem", cause: "Root rot", fix: "Remove from soil. Cut off rotten parts. Repot in fresh soil. Let dry slightly before next watering." },
+    ]
+  }
+];
+
+const SYMPTOMS = [
+  {
+    id: "yellow", emoji: "🟡", name: "Yellow Leaves", short: "Leaf color change",
+    causes: [
+      { icon: "💧", title: "Most likely: Too much water", desc: "This is the #1 cause of yellow leaves." },
+      { icon: "☀️", title: "Maybe: Too little light", desc: "Plant isn't getting enough light to stay green." },
+      { icon: "🍽️", title: "Less likely: Hungry plant", desc: "Hasn't been fed in a long time." },
+    ],
+    steps: [
+      "Stop watering for 7 days completely",
+      "Stick your finger 1 inch into soil — only water if bone dry",
+      "Move plant closer to a window (but not direct sun)",
+      "After 2 weeks, add a small amount of liquid fertilizer",
+      "Remove the yellow leaves — they won't turn green again"
+    ]
+  },
+  {
+    id: "brown-tips", emoji: "🟤", name: "Brown Tips", short: "Tip of leaves turning brown",
+    causes: [
+      { icon: "💨", title: "Most likely: Air too dry", desc: "Or AC/fan blowing directly on plant." },
+      { icon: "🚰", title: "Maybe: Tap water minerals", desc: "Kerala tap water can have fluoride/salt." },
+      { icon: "🧪", title: "Less likely: Too much fertilizer", desc: "Salt buildup in soil." },
+    ],
+    steps: [
+      "Move plant away from AC vents or fans",
+      "Spray leaves with water daily for a week",
+      "Switch to filtered water or collect rainwater",
+      "Flush soil: pour water until it fully drains out of bottom",
+      "Trim the brown tips with clean scissors — it's safe to do!"
+    ]
+  },
+  {
+    id: "drooping", emoji: "😔", name: "Drooping / Wilting", short: "Plant looks sad, leaves falling",
+    causes: [
+      { icon: "💧", title: "Most likely: Needs water now", desc: "Soil dried out completely." },
+      { icon: "🦠", title: "Maybe: Root rot", desc: "Roots are damaged from overwatering." },
+      { icon: "🌡️", title: "Less likely: Heat shock", desc: "Too much direct hot sun suddenly." },
+    ],
+    steps: [
+      "First: check the soil — is it dry or soggy?",
+      "If DRY → water deeply right now. Should perk up in 1–2 hours",
+      "If SOGGY → stop watering. Remove from pot and check roots",
+      "Trim any black or mushy roots with clean scissors",
+      "Repot in fresh dry soil. Wait 1 week before watering"
+    ]
+  },
+  {
+    id: "spots", emoji: "🔴", name: "Spots on Leaves", short: "Dark or white spots appearing",
+    causes: [
+      { icon: "🦟", title: "Most likely: Pest attack", desc: "Mealybugs, spider mites, or aphids." },
+      { icon: "🍄", title: "Maybe: Fungal disease", desc: "Too much moisture on leaves." },
+      { icon: "☀️", title: "Less likely: Sunburn", desc: "Direct hot sun on wet leaves." },
+    ],
+    steps: [
+      "Look under leaves with a torch — see tiny bugs? That's pests",
+      "Mix 5ml dish soap in 500ml water in a spray bottle",
+      "Spray all leaves (top and bottom) and wipe with a cloth",
+      "Repeat every 3 days for 2 weeks",
+      "Move plant to better airflow — pests hate good air circulation",
+      "Neem oil spray (from any garden shop) works great — spray once a week"
+    ]
+  },
+  {
+    id: "losing-leaves", emoji: "🍂", name: "Losing Leaves", short: "Leaves falling off one by one",
+    causes: [
+      { icon: "🌡️", title: "Most likely: Temperature shock", desc: "Cold draft, AC, or sudden weather change." },
+      { icon: "🌑", title: "Maybe: Too dark", desc: "Plant moved to a darker spot recently." },
+      { icon: "💧", title: "Less likely: Watering issue", desc: "Over or under watering stress." },
+    ],
+    steps: [
+      "Move plant away from cold AC air or open windows at night",
+      "Check if it moved to a darker spot recently — if yes, move it back",
+      "Water correctly: dry soil = water, damp soil = wait",
+      "Be patient — plants take 2–3 weeks to show improvement",
+      "New leaves growing = plant is recovering!"
+    ]
+  },
+  {
+    id: "pale", emoji: "⬜", name: "Pale / Faded Color", short: "Leaves look washed out",
+    causes: [
+      { icon: "☀️", title: "Most likely: Too much direct sun", desc: "Bleaching the color out of leaves." },
+      { icon: "🍽️", title: "Maybe: Needs nutrients", desc: "No fertilizer for a long time." },
+      { icon: "💧", title: "Less likely: Overwatered", desc: "Roots can't absorb nutrients." },
+    ],
+    steps: [
+      "Move away from direct afternoon sun to filtered/soft light",
+      "Add some liquid fertilizer (NPK from any garden shop) at half strength",
+      "Wipe leaves with a damp cloth — dust blocks light absorption",
+      "Water correctly going forward — only when top soil is dry",
+      "Color should improve over 2–4 weeks"
+    ]
+  }
+];
+
+// ===================== SAFE STORAGE (no SecurityError) =====================
+const Store = (() => {
+  let mem = {};
+  const ok = (() => { try { localStorage.setItem('_t','1'); localStorage.removeItem('_t'); return true; } catch(e){ return false; } })();
+  return {
+    get(k, def) { try { return ok ? JSON.parse(localStorage.getItem(k)) ?? def : (mem[k] ?? def); } catch(e){ return def; } },
+    set(k, v)   { try { ok ? localStorage.setItem(k, JSON.stringify(v)) : (mem[k] = v); } catch(e){ mem[k] = v; } }
+  };
+})();
+
+// ===================== STATE =====================
+let myPlants    = Store.get('myPlants', []);
+let remindersDone = Store.get('remindersDone', []);
+let selectedPlantId = null;
+let activeFilter    = 'all';
+let beginnerMode    = true;
+
+// ===================== NOTIFICATIONS =====================
+const Notif = {
+  async request() {
+    if (!('Notification' in window)) return false;
+    if (Notification.permission === 'granted') return true;
+    if (Notification.permission === 'denied') return false;
+    const p = await Notification.requestPermission();
+    return p === 'granted';
+  },
+
+  // Schedule via SW message (works when tab is backgrounded)
+  // Falls back to in-page setTimeout when SW unavailable
+  schedule(title, body, delayMs, tag) {
+    if (window._SW && window._SW.active) {
+      window._SW.active.postMessage({ type:'SCHEDULE', title, body, delay: delayMs, tag });
+    } else {
+      setTimeout(() => {
+        if (Notification.permission === 'granted') new Notification(title, { body, tag, icon:'🌿' });
+      }, delayMs);
+    }
+  },
+
+  // Queue water reminders for all user plants
+  async scheduleAll() {
+    const granted = await this.request();
+    if (!granted) { showToast('⚠️ Allow notifications to get reminders'); return; }
+    let count = 0;
+    myPlants.forEach(mp => {
+      const plant = PLANTS.find(p => p.id === mp.id);
+      if (!plant) return;
+      const last = new Date(mp.lastWatered || mp.addedDate);
+      const nextMs = last.getTime() + plant.water * 864e5; // days→ms
+      const delayMs = Math.max(nextMs - Date.now(), 5000); // at least 5s for demo
+      this.schedule(
+        `🌿 Time to water your ${plant.name}!`,
+        `It's been ${plant.water} day${plant.water>1?'s':''} — give it a drink 💧`,
+        delayMs,
+        `water-${mp.id}`
+      );
+      count++;
+    });
+    if (count) showToast(`🔔 ${count} reminder${count>1?'s':''} scheduled!`);
+    else showToast('Add a plant first to get reminders');
+  }
+};
+
+// ===================== NAVIGATION =====================
+function navigate(screen) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('screen-' + screen).classList.add('active');
+  const navBtn = document.getElementById('nav-' + screen);
+  if (navBtn) navBtn.classList.add('active');
+  
+  if (screen === 'library') renderLibrary();
+  if (screen === 'add') renderAddList();
+  if (screen === 'trouble') renderTrouble();
+  if (screen === 'home') renderHome();
+  if (screen === 'reminders') renderReminders();
+}
+
+// ===================== BEGINNER MODE =====================
+function toggleBeginner() {
+  beginnerMode = !beginnerMode;
+  const btn = document.getElementById('beginnerToggle');
+  btn.classList.toggle('on', beginnerMode);
+  if (beginnerMode) document.body.classList.remove('expert');
+  else document.body.classList.add('expert');
+  showToast(beginnerMode ? '🌱 Beginner mode: simple view' : '🧑‍🌾 Expert mode: full details');
+}
+
+// ===================== HOME =====================
+function renderHome() {
+  const container = document.getElementById('home-plants-list');
+  const emptyState = document.getElementById('empty-state');
+  if (myPlants.length === 0) {
+    emptyState.style.display = 'block';
+    container.innerHTML = '';
+    container.appendChild(emptyState);
+    return;
+  }
+  container.innerHTML = myPlants.map(p => {
+    const plant = PLANTS.find(pl => pl.id === p.id);
+    const isDue = isWateringDue(p);
+    return `<div class="my-plant-card" onclick="showDetail(${plant.id})">
+      <div class="plant-card-emoji">${plant.emoji}</div>
+      <div class="plant-card-info">
+        <h3>${plant.name}</h3>
+        <p>Added on ${formatDate(p.addedDate)}</p>
+      </div>
+      ${isDue ? `<div class="reminder-badge">💧 Water!</div>` : `<div class="reminder-badge done">✅ Good</div>`}
+    </div>`;
+  }).join('');
+}
+
+function isWateringDue(plant) {
+  const plantData = PLANTS.find(p => p.id === plant.id);
+  const lastWatered = new Date(plant.lastWatered || plant.addedDate);
+  const now = new Date();
+  const daysSince = (now - lastWatered) / (1000 * 60 * 60 * 24);
+  return daysSince >= plantData.water;
+}
+
+function formatDate(dateStr) {
+  const d = new Date(dateStr);
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
+
+// ===================== LIBRARY =====================
+function renderLibrary() {
+  filterPlants();
+}
+
+function setFilter(f, el) {
+  activeFilter = f;
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  filterPlants();
+}
+
+function filterPlants() {
+  const query = (document.getElementById('searchInput')?.value || '').toLowerCase();
+  const grid = document.getElementById('plantGrid');
+  const filtered = PLANTS.filter(p => {
+    const matchFilter = activeFilter === 'all' || p.difficulty === activeFilter;
+    const matchSearch = p.name.toLowerCase().includes(query);
+    return matchFilter && matchSearch;
+  });
+  grid.innerHTML = filtered.map(p => `
+    <div class="plant-lib-card" onclick="showDetail(${p.id})">
+      <div class="plant-lib-card-img">${p.emoji}</div>
+      <div class="plant-lib-card-body">
+        <div style="margin-bottom:6px"><span class="chip chip-${p.difficulty}">${p.difficulty}</span></div>
+        <h3>${p.name}</h3>
+        <div class="plant-mini-stats">
+          <div class="plant-mini-stat">☀️ ${p.lightLabel}</div>
+          <div class="plant-mini-stat">💧 ${p.waterLabel}</div>
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+
+// ===================== DETAIL =====================
+function showDetail(plantId) {
+  const plant = PLANTS.find(p => p.id === plantId);
+  const lightFill = plant.light === 'low' ? 1 : plant.light === 'medium' ? 2 : 3;
+  const waterFill = plant.water <= 3 ? 3 : plant.water <= 7 ? 2 : 1;
+  const isAdded = myPlants.some(p => p.id === plantId);
+  
+  const lightDots = [1,2,3].map(i => `<div class="light-seg ${i <= lightFill ? 'fill' : ''}"></div>`).join('');
+  const waterDots = [1,2,3].map(i => `<div class="water-dot ${i <= waterFill ? 'fill' : ''}"></div>`).join('');
+  
+  document.getElementById('detailContent').innerHTML = `
+    <div class="detail-hero" style="background:${plant.difficulty==='easy'?'#d8f3dc':plant.difficulty==='medium'?'#fff3cd':'#fde8e4'}">
+      <span style="font-size:90px">${plant.emoji}</span>
+      <button class="detail-back" onclick="navigate('library')">←</button>
+    </div>
+    <div class="detail-body">
+      <div class="detail-name">${plant.name}</div>
+      <div class="detail-sci sci-name">${plant.scientificName}</div>
+      <div class="detail-chips">
+        <span class="chip chip-${plant.difficulty}">${plant.difficulty === 'easy' ? '🌱 Easy' : plant.difficulty === 'medium' ? '🌿 Medium' : '🌺 Needs care'}</span>
+        <span class="chip" style="background:#e8f4fd;color:#1a73e8">Kerala ✓</span>
+      </div>
+      
+      <div class="kerala-tip">
+        <span style="font-size:20px">🌴</span>
+        <p><strong>Kerala tip:</strong> ${plant.keralaNote}</p>
+      </div>
+
+      <div class="care-grid">
+        <div class="care-item">
+          <div class="care-item-icon">☀️</div>
+          <div class="care-item-label">Light</div>
+          <div class="light-bar" style="margin:4px 0">${lightDots}</div>
+          <div class="care-item-value">${plant.lightLabel}</div>
+        </div>
+        <div class="care-item">
+          <div class="care-item-icon">💧</div>
+          <div class="care-item-label">Water</div>
+          <div class="water-dots" style="margin:4px 0">${waterDots}</div>
+          <div class="care-item-value">${plant.waterLabel}</div>
+        </div>
+        <div class="care-item">
+          <div class="care-item-icon">💦</div>
+          <div class="care-item-label">Humidity</div>
+          <div class="care-item-value">${plant.humidity}</div>
+        </div>
+        <div class="care-item">
+          <div class="care-item-icon">🪴</div>
+          <div class="care-item-label">Where to keep</div>
+          <div class="care-item-value" style="font-size:12px">${plant.placement.split('.')[0]}</div>
+        </div>
+      </div>
+
+      <div class="section-block">
+        <h3>How to Care</h3>
+        ${plant.steps.map(s => `
+          <div class="step-item">
+            <div class="step-icon">${s.icon}</div>
+            <div class="step-text"><p>${s.text}</p></div>
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="section-block">
+        <h3>🆘 Common Problems</h3>
+        ${plant.problems.map(prob => `
+          <div class="problem-card">
+            <h4>😟 ${prob.symptom}</h4>
+            <div class="cause">Why: ${prob.cause}</div>
+            <div class="fix">✅ What to do: ${prob.fix}</div>
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="advanced-info section-block">
+        <h3>🌱 Soil Recipe</h3>
+        <div class="tip-card">
+          <div class="tip-icon">🪣</div>
+          <div class="tip-text"><p>${plant.soilTip}</p></div>
+        </div>
+      </div>
+
+      <button class="${isAdded ? 'btn-secondary' : 'btn-primary'}" onclick="${isAdded ? '' : `addPlantById(${plantId})`}" ${isAdded ? 'disabled' : ''} style="margin-bottom:8px">
+        ${isAdded ? '✅ Already in your garden' : '+ Add to My Garden'}
+      </button>
+    </div>
+  `;
+  
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-detail').classList.add('active');
+  document.getElementById('detailContent').scrollTop = 0;
+}
+
+// ===================== ADD PLANT =====================
+function renderAddList() {
+  selectedPlantId = null;
+  document.getElementById('addBtn').disabled = true;
+  document.getElementById('addBtn').style.opacity = '0.5';
+  
+  document.getElementById('addPlantList').innerHTML = PLANTS.map(p => `
+    <div class="add-plant-item" id="add-item-${p.id}" onclick="selectForAdd(${p.id})">
+      <div class="emoji">${p.emoji}</div>
+      <div>
+        <h3>${p.name}</h3>
+        <p>💧 ${p.waterLabel} · <span class="chip chip-${p.difficulty}" style="font-size:10px">${p.difficulty}</span></p>
+      </div>
+    </div>
+  `).join('');
+}
+
+function selectForAdd(id) {
+  document.querySelectorAll('.add-plant-item').forEach(el => el.classList.remove('selected'));
+  document.getElementById('add-item-' + id).classList.add('selected');
+  selectedPlantId = id;
+  document.getElementById('addBtn').disabled = false;
+  document.getElementById('addBtn').style.opacity = '1';
+}
+
+function addPlantById(plantId) {
+  selectedPlantId = plantId;
+  addSelectedPlant();
+  navigate('home');
+}
+
+function addSelectedPlant() {
+  if (!selectedPlantId) return;
+  if (myPlants.some(p => p.id === selectedPlantId)) {
+    showToast('Already in your garden!');
+    return;
+  }
+  myPlants.push({ id: selectedPlantId, addedDate: new Date().toISOString(), lastWatered: new Date().toISOString() });
+  Store.set('myPlants', myPlants);
+  const plant = PLANTS.find(p => p.id === selectedPlantId);
+  showToast('🌱 ' + plant.name + ' added to your garden!');
+  // Schedule a watering reminder automatically if permission already granted
+  if (typeof Notif !== 'undefined' && Notification.permission === 'granted') {
+    Notif.schedule(`🌿 Time to water your ${plant.name}!`, `Water every ${plant.waterLabel} 💧`, plant.water * 864e5, `water-${selectedPlantId}`);
+  }
+  navigate('home');
+}
+
+// ===================== TROUBLESHOOT =====================
+function renderTrouble() {
+  document.getElementById('symptomGrid').innerHTML = SYMPTOMS.map(s => `
+    <div class="symptom-card" id="symp-${s.id}" onclick="diagnose('${s.id}')">
+      <div class="s-emoji">${s.emoji}</div>
+      <h3>${s.name}</h3>
+      <p>${s.short}</p>
+    </div>
+  `).join('');
+  document.getElementById('diagnosisResult').innerHTML = '';
+}
+
+function diagnose(symptomId) {
+  document.querySelectorAll('.symptom-card').forEach(c => c.classList.remove('selected'));
+  document.getElementById('symp-' + symptomId).classList.add('selected');
+  
+  const symptom = SYMPTOMS.find(s => s.id === symptomId);
+  const stepsHtml = symptom.steps.map((step, i) => `
+    <div class="diag-step">
+      <div class="diag-num">${i+1}</div>
+      <div class="diag-text">${step}</div>
+    </div>
+  `).join('');
+  
+  const causesHtml = symptom.causes.map(c => `
+    <div style="display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--green-pale)">
+      <span style="font-size:20px">${c.icon}</span>
+      <div>
+        <div style="font-size:13px;font-weight:600;color:var(--text-dark)">${c.title}</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${c.desc}</div>
+      </div>
+    </div>
+  `).join('');
+  
+  document.getElementById('diagnosisResult').innerHTML = `
+    <div class="diagnosis-result">
+      <div class="diagnosis-header">
+        <h3>${symptom.emoji} ${symptom.name}</h3>
+        <p>Here's what's probably happening and how to fix it</p>
+      </div>
+      <div class="diagnosis-body">
+        <div style="margin-bottom:16px">
+          <div style="font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">Possible Causes</div>
+          ${causesHtml}
+        </div>
+        <div>
+          <div style="font-size:12px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:12px">✅ What to do now</div>
+          ${stepsHtml}
+        </div>
+        <div style="background:var(--green-pale);border-radius:12px;padding:14px;margin-top:16px">
+          <p style="font-size:13px;color:var(--text-mid);line-height:1.5">💡 <strong>Kerala reminder:</strong> Overwatering is the #1 cause of plant problems in Kerala's humid climate. When in doubt, water less!</p>
+        </div>
+      </div>
+    </div>
+  `;
+  
+  document.getElementById('diagnosisResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ===================== REMINDERS =====================
+function renderReminders() {
+  const container = document.getElementById('remindersList');
+  
+  if (myPlants.length === 0) {
+    container.innerHTML = `
+      <div class="empty-plants" style="margin:0 24px">
+        <div class="emoji">🔔</div>
+        <p>No reminders yet! Add a plant to get care reminders.</p>
+        <button class="btn-primary" onclick="navigate('add')" style="width:auto;padding:12px 24px;margin-top:8px">+ Add a Plant</button>
+      </div>`;
+    return;
+  }
+  
+  const reminders = [];
+  myPlants.forEach(mp => {
+    const plant = PLANTS.find(p => p.id === mp.id);
+    const isDue = isWateringDue(mp);
+    const isDone = remindersDone.includes(`water-${mp.id}-${today()}`);
+    reminders.push({ plant, mp, isDue, isDone, type: 'water' });
+    // Add placement reminder for high-light plants
+    if (plant.light === 'high') {
+      reminders.push({ plant, mp, type: 'sun', isDone: remindersDone.includes(`sun-${mp.id}-${today()}`) });
+    }
+  });
+  
+  container.innerHTML = reminders.map((r, idx) => {
+    if (r.type === 'water') {
+      return `<div class="reminder-card">
+        <div class="reminder-icon">💧</div>
+        <div class="reminder-info">
+          <h3>Water your ${r.plant.name}</h3>
+          <p>${r.isDue ? '⚠️ Watering is due today!' : 'Next water: ' + getNextWaterDate(r.mp, r.plant)}</p>
+          <span class="reminder-time">${r.plant.waterLabel}</span>
+        </div>
+        <button class="reminder-done-btn ${r.isDone?'done':''}" onclick="markDone('water-${r.mp.id}', this, ${idx})">
+          ${r.isDone ? '✓' : '○'}
+        </button>
+      </div>`;
+    } else {
+      const isDone = remindersDone.includes(`sun-${r.mp.id}-${today()}`);
+      return `<div class="reminder-card">
+        <div class="reminder-icon">☀️</div>
+        <div class="reminder-info">
+          <h3>Sunlight check: ${r.plant.name}</h3>
+          <p>Make sure it's in a bright spot today</p>
+          <span class="reminder-time">Daily check</span>
+        </div>
+        <button class="reminder-done-btn ${isDone?'done':''}" onclick="markDone('sun-${r.mp.id}', this, ${idx})">
+          ${isDone ? '✓' : '○'}
+        </button>
+      </div>`;
+    }
+  }).join('');
+  
+  // Add general tips
+  container.innerHTML += `
+    <div style="margin:20px 0 8px;padding:0 0 8px">
+      <div class="section-title" style="padding:0">📋 General Reminders</div>
+    </div>
+    <div class="reminder-card">
+      <div class="reminder-icon">🌬️</div>
+      <div class="reminder-info">
+        <h3>Check for pests</h3>
+        <p>Look under leaves for tiny bugs — weekly check</p>
+        <span class="reminder-time">Weekly</span>
+      </div>
+    </div>
+    <div class="reminder-card">
+      <div class="reminder-icon">🧹</div>
+      <div class="reminder-info">
+        <h3>Wipe leaves clean</h3>
+        <p>Dust blocks sunlight. Wipe with a damp cloth.</p>
+        <span class="reminder-time">Monthly</span>
+      </div>
+    </div>
+  `;
+}
+
+function today() {
+  return new Date().toISOString().split('T')[0];
+}
+
+function getNextWaterDate(mp, plant) {
+  const last = new Date(mp.lastWatered || mp.addedDate);
+  const next = new Date(last.getTime() + plant.water * 24 * 60 * 60 * 1000);
+  const now = new Date();
+  const diff = Math.round((next - now) / (1000 * 60 * 60 * 24));
+  if (diff <= 0) return 'Today!';
+  if (diff === 1) return 'Tomorrow';
+  return 'In ' + diff + ' days';
+}
+
+function markDone(key, btn, idx) {
+  const fullKey = key + '-' + today();
+  if (!remindersDone.includes(fullKey)) {
+    remindersDone.push(fullKey);
+    Store.set('remindersDone', remindersDone);
+    // If watering, update lastWatered
+    if (key.startsWith('water-')) {
+      const plantId = parseInt(key.split('-')[1]);
+      const mp = myPlants.find(p => p.id === plantId);
+      if (mp) { mp.lastWatered = new Date().toISOString(); Store.set('myPlants', myPlants); }
+    }
+    btn.classList.add('done');
+    btn.textContent = '✓';
+    showToast('✅ Marked as done!');
+  }
+}
+
+// ===================== TOAST =====================
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ===================== DEBOUNCE (low-end perf) =====================
+let _filterTimer;
+function debouncedFilter() {
+  clearTimeout(_filterTimer);
+  _filterTimer = setTimeout(filterPlants, 180);
+}
+
+// ===================== OFFLINE BANNER =====================
+function setupOfflineBanner() {
+  const banner = document.createElement('div');
+  banner.id = 'offline-banner';
+  banner.textContent = '📡 You\'re offline — app works fine!';
+  banner.style.cssText = 'position:fixed;top:0;left:50%;transform:translateX(-50%);max-width:430px;width:100%;background:#1a3a2a;color:white;text-align:center;font-size:13px;font-weight:600;padding:10px;z-index:999;display:none;transition:opacity 0.3s';
+  document.body.appendChild(banner);
+  const show = () => { banner.style.display='block'; };
+  const hide = () => { banner.style.display='none'; };
+  window.addEventListener('offline', show, {passive:true});
+  window.addEventListener('online',  hide, {passive:true});
+  if (!navigator.onLine) show();
+}
+
+// ===================== INIT =====================
+function init() {
+  document.body.classList.add('beginner');
+  document.getElementById('beginnerToggle').classList.add('on');
+  renderHome();
+  setupOfflineBanner();
+
+  // Passive scroll listeners — never blocks main thread
+  document.querySelectorAll('.scroll-content').forEach(el => {
+    el.addEventListener('scroll', ()=>{}, {passive:true});
+  });
+
+  // Back button for detail screen
+  document.getElementById('screen-detail').addEventListener('click', e => {
+    if (e.target.closest('.detail-back')) navigate('library');
+  }, {passive:true});
+
+  // Prompt for notifications after a short delay (not on load)
+  setTimeout(() => {
+    if ('Notification' in window && Notification.permission === 'default' && myPlants.length > 0) {
+      showToast('🔔 Go to Reminders to enable notifications');
+    }
+  }, 3000);
+}
+
+init();
+</script>
+</body>
+</html>
